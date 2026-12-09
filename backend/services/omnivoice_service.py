@@ -2,8 +2,6 @@ import os
 from pathlib import Path
 
 import soundfile as sf
-import torch
-from omnivoice import OmniVoice
 
 
 class OmniVoiceService:
@@ -14,6 +12,8 @@ class OmniVoiceService:
     def get_model(cls):
 
         if cls._model is None:
+            import torch
+            from omnivoice import OmniVoice
 
             print("\nLoading OmniVoice model...\n")
 

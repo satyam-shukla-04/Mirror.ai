@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: mirror-api
+    runtime: docker
+    plan: free
+    dockerCommand: sh -c 'python -m backend.database.init_db && exec uvicorn backend.api.main:app --host 0.0.0.0 --port "$PORT"'
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mirror-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+
+  - type: web
+    name: mirror-frontend
+    runtime: docker
+    plan: free
+    dockerCommand: python -m frontend.main
+    envVars:
+      - key: API_BASE_URL
+        fromService:
+          name: mirror-api
+          type: web
+          property: hostport
+
+databases:
+  - name: mirror-db
+    databaseName: mirror
+    user: mirror
+    plan: free

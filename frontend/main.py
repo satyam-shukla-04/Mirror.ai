@@ -1,5 +1,6 @@
 
 from nicegui import ui
+import os
 
 # Import core pages
 import frontend.pages.login
@@ -27,8 +28,8 @@ load_page("frontend.pages.evalution", "Evaluation")
 # Start NiceGUI
 if __name__ in {"__main__", "__mp_main__"}:
     ui.run(
-        host="127.0.0.1",
-        port=8080,
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "8080")),
         reload=False,
         title="Mirror Persona AI",
     )
