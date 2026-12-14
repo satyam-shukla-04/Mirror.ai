@@ -6,6 +6,12 @@ from backend.repositories.writing_profile_repository import (
 )
 
 from backend.repositories.voice_profile_repository import VoiceProfileRepository
+
+
+class WritingReferenceMissingError(LookupError):
+    pass
+
+
 class ProfileRepository:
 
     @staticmethod
@@ -20,7 +26,7 @@ class ProfileRepository:
         )
 
         if profile is None:
-            raise Exception(
+            raise WritingReferenceMissingError(
                 "No writing profile found."
             )
 
@@ -40,7 +46,7 @@ class ProfileRepository:
         )
 
         if document is None:
-            raise Exception(
+            raise WritingReferenceMissingError(
                 "No uploaded document found."
             )
 
@@ -57,6 +63,6 @@ class ProfileRepository:
     )
 
      if profile is None:
-        raise Exception("No voice profile found.")
+        raise LookupError("No voice profile found.")
 
      return profile

@@ -1,7 +1,6 @@
 import requests
 
 from frontend.services.api import BASE_URL
-from frontend.utils.session import save_token
 
 
 def login(email: str, password: str):
@@ -11,7 +10,8 @@ def login(email: str, password: str):
         json={
             "email": email,
             "password": password
-        }
+        },
+        timeout=15,
     )
 
     if response.status_code != 200:
@@ -19,7 +19,6 @@ def login(email: str, password: str):
 
     data = response.json()
 
-    save_token(data["access_token"])
 
     return data
 
@@ -36,7 +35,8 @@ def register(
             "username": username,
             "email": email,
             "password": password
-        }
+        },
+        timeout=15,
     )
 
     return response

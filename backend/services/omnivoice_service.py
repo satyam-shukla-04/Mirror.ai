@@ -1,9 +1,6 @@
 import os
 from pathlib import Path
 
-import soundfile as sf
-
-
 class OmniVoiceService:
 
     _model = None
@@ -13,12 +10,20 @@ class OmniVoiceService:
 
         if cls._model is None:
             import torch
+            from huggingface_hub import snapshot_download
             from omnivoice import OmniVoice
+
+            # Prevent CPU thread oversubscription during request-thread inference on Windows.
+            torch.set_num_threads(min(4, os.cpu_count() or 1))
 
             print("\nLoading OmniVoice model...\n")
 
-            cls._model = OmniVoice.from_pretrained(
+            model_path = os.getenv("OMNIVOICE_MODEL_PATH") or snapshot_download(
                 "k2-fsa/OmniVoice",
+                revision="c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+            )
+            cls._model = OmniVoice.from_pretrained(
+                model_path,
                 device_map="cpu",
                 dtype=torch.float32
             )
@@ -35,6 +40,8 @@ class OmniVoiceService:
         output_path: str,
         reference_text: str | None = None,
     ):
+
+        import soundfile as sf
 
         model = cls.get_model()
 

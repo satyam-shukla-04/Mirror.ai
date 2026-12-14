@@ -1,7 +1,9 @@
-import os
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+from threading import Lock
 from typing import Optional
+
+from backend.database.models import GeneratedText
 
 from backend.services.omnivoice_service import OmniVoiceService
 
@@ -12,6 +14,11 @@ from backend.repositories.generated_voice_repository import GeneratedVoiceReposi
 
 UPLOAD_DIR = Path("uploads/generated_voice")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+voice_generation_lock = Lock()
+
+
+class VoiceSynthesisError(RuntimeError):
+    pass
 
 
 def generate_voice(
@@ -30,18 +37,15 @@ def generate_voice(
     # Load latest voice profile
     # ---------------------------------
 
-    voice_profile = ProfileRepository.get_voice_profile(
-        db=db,
-        user_id=user_id,
-    )
-
-    if voice_profile is None:
-        raise Exception("No voice profile found.")
+    try:
+        voice_profile = ProfileRepository.get_voice_profile(db=db, user_id=user_id)
+    except LookupError as exc:
+        raise LookupError("Upload a reference voice before generating audio.") from exc
 
     reference_audio = voice_profile.audio_path
 
-    if not os.path.exists(reference_audio):
-        raise Exception("Reference audio not found.")
+    if not Path(reference_audio).is_file():
+        raise LookupError("Reference audio file is missing. Upload the sample again.")
 
     # ---------------------------------
     # Decide which text to use
@@ -54,13 +58,12 @@ def generate_voice(
             text_id=generated_text_id,
         )
 
-        if generated is None:
-            raise Exception("Generated text not found.")
+        if generated is None or generated.user_id != user_id:
+            raise LookupError("Generated text was not found for this account.")
 
     elif custom_text:
 
-        generated = GeneratedTextRepository.create(
-            db=db,
+        generated = GeneratedText(
             user_id=user_id,
             prompt="Custom Voice Input",
             generated_text=custom_text,
@@ -68,7 +71,7 @@ def generate_voice(
 
     else:
 
-        raise Exception(
+        raise ValueError(
             "Please provide generated_text_id or custom_text."
         )
 
@@ -78,7 +81,7 @@ def generate_voice(
 
     filename = (
         f"user_{user_id}_"
-        f"{datetime.now().strftime('%Y%m%d_%H%M%S')}.wav"
+        f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.wav"
     )
 
     output_path = UPLOAD_DIR / filename
@@ -87,21 +90,32 @@ def generate_voice(
     # Generate cloned voice
     # ---------------------------------
 
-    OmniVoiceService.generate(
-        text=generated.generated_text,
-        reference_audio=str(reference_audio),
-        output_path=str(output_path),
-    )
+    try:
+        with voice_generation_lock:
+            OmniVoiceService.generate(
+                text=generated.generated_text,
+                reference_audio=str(reference_audio),
+                output_path=str(output_path),
+            )
+    except (OSError, RuntimeError, ValueError) as exc:
+        output_path.unlink(missing_ok=True)
+        raise VoiceSynthesisError("OmniVoice could not generate audio from this sample.") from exc
 
     # ---------------------------------
     # Save generated voice
     # ---------------------------------
 
-    voice = GeneratedVoiceRepository.create(
-        db=db,
-        user_id=user_id,
-        generated_text_id=generated.id,
-        audio_path=str(output_path),
-    )
-
-    return voice
+    try:
+        if generated_text_id is None:
+            db.add(generated)
+            db.flush()
+        return GeneratedVoiceRepository.create(
+            db=db,
+            user_id=user_id,
+            generated_text_id=generated.id,
+            audio_path=str(output_path),
+        )
+    except Exception:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise

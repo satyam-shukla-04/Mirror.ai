@@ -4,8 +4,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
 client = Groq(
-    api_key=os.getenv("GROQ_API_KEY")
+    api_key=os.getenv("GROQ_API_KEY"),
+    timeout=60.0,
+    max_retries=0,
 )
 
 
@@ -208,7 +212,7 @@ Here is the writing sample:
 """
 
     response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model=GROQ_MODEL,
         temperature=0.1,
         response_format={"type": "json_object"},
         messages=[

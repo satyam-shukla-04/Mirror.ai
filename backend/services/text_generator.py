@@ -1,6 +1,7 @@
 import os
 from dotenv import load_dotenv
 from groq import Groq
+from backend.services.groq_style_analyzer import GROQ_MODEL
 
 from backend.services.profile_loader import load_profile
 from backend.services.prompt_builder import build_prompt
@@ -46,7 +47,7 @@ def generate_text(
     print("==============================")
     # Generate response
     response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model=GROQ_MODEL,
         messages=[
             {
                 "role": "user",

@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from backend.api.routers.dasboard import router as dashboard_
+from backend.api.routers.dasboard import router as dashboard_router
 from backend.api.routers import generate
 from backend.api.routers import upload
 from backend.api.routers import auth
@@ -17,6 +17,7 @@ app.include_router(upload.router)
 app.include_router(auth.router)
 app.include_router(evaluation.router)
 app.include_router(voice.router)
+app.include_router(dashboard_router)
 
 @app.get("/")
 def root():

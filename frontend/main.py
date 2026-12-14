@@ -1,6 +1,7 @@
 
 from nicegui import ui
 import os
+from secrets import token_urlsafe
 
 # Import core pages
 import frontend.pages.login
@@ -32,4 +33,5 @@ if __name__ in {"__main__", "__mp_main__"}:
         port=int(os.getenv("PORT", "8080")),
         reload=False,
         title="Mirror Persona AI",
+        storage_secret=os.getenv("NICEGUI_STORAGE_SECRET") or token_urlsafe(32),
     )

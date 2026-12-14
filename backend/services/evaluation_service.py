@@ -3,6 +3,7 @@ import os
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai.types import GenerateContentConfig, HttpOptions
 
 from backend.repositories.profile_repositories import ProfileRepository
 from backend.repositories.generated_text_repository import (
@@ -15,8 +16,13 @@ from backend.repositories.evaluation_repository import (
 load_dotenv()
 
 client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
+    api_key=os.getenv("GEMINI_API_KEY"),
+    http_options=HttpOptions(timeout=60000),
 )
+
+
+class EvaluationOutputError(ValueError):
+    pass
 
 
 def evaluate_text(
@@ -47,8 +53,8 @@ def evaluate_text(
         text_id=generated_text_id
     )
 
-    if generated is None:
-        raise Exception("No generated text found.")
+    if generated is None or generated.user_id != user_id:
+        raise LookupError("Generated text was not found for this account.")
 
     prompt = f"""
 You are an expert forensic linguist.
@@ -108,27 +114,16 @@ Return ONLY valid JSON.
 """
 
     response = client.models.generate_content(
-    model="gemini-2.5-flash",
-    contents=prompt
-)
-    print("\n========== GEMINI RESPONSE ==========")
-    print(response.text)
-    print("=====================================\n")
-
-    text = response.text.strip()
-
-    if text.startswith("```json"):
-        text = text.replace("```json", "")
-
-    if text.startswith("```"):
-        text = text.replace("```", "")
-
-    if text.endswith("```"):
-        text = text[:-3]
-
-    text = text.strip()
-
-    evaluation = json.loads(text)
+        model="gemini-2.5-flash",
+        contents=prompt,
+        config=GenerateContentConfig(response_mime_type="application/json"),
+    )
+    try:
+        evaluation = json.loads(response.text or "")
+    except json.JSONDecodeError as exc:
+        raise EvaluationOutputError("Gemini returned invalid evaluation JSON.") from exc
+    if not isinstance(evaluation, dict) or "overall_score" not in evaluation:
+        raise EvaluationOutputError("Gemini returned an incomplete evaluation.")
 
     EvaluationRepository.create(
         db=db,

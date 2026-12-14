@@ -1,6 +1,6 @@
-from nicegui import ui
+from nicegui import run, ui
+from requests.exceptions import RequestException
 
-from frontend.components.sidebar import sidebar
 from frontend.components.navbar import navbar
 
 from frontend.services.api import BASE_URL
@@ -10,28 +10,28 @@ from frontend.services.voice_service import (
     get_reference_voice,
 )
 from frontend.utils.generation import get_generated_text_id
+from frontend.utils.session import get_token
 
 
 @ui.page("/voice")
-def voice_page():
+async def voice_page():
 
-    sidebar()
     navbar("Voice Generation")
 
-    with ui.column().classes("p-8 w-full gap-6"):
+    with ui.column().classes("aurora-content gap-6"):
 
         # ======================================================
         # Header
         # ======================================================
 
         ui.label("Voice Generation").classes(
-            "text-3xl font-bold"
+            "aurora-title"
         )
 
         ui.label(
             "Generate natural speech using your cloned voice."
         ).classes(
-            "text-gray-500"
+            "aurora-muted"
         )
 
         ui.separator()
@@ -51,12 +51,12 @@ def voice_page():
             ui.label(
                 "Leave this empty to automatically use your latest generated text."
             ).classes(
-                "text-gray-500 text-sm"
+                "aurora-muted text-sm"
             )
 
             custom_text = ui.textarea(
                 placeholder="Type anything you want your cloned voice to speak..."
-            ).classes("w-full")
+            ).props("outlined").classes("w-full")
 
             ui.separator()
 
@@ -69,7 +69,7 @@ def voice_page():
             latest_text = ui.label(
                 "Latest generated text will be used automatically if the textbox is empty."
             ).classes(
-                "text-gray-600"
+                "aurora-muted"
             )
 
         # ======================================================
@@ -87,7 +87,7 @@ def voice_page():
             ui.label(
                 "This is your uploaded voice profile."
             ).classes(
-                "text-gray-500 text-sm"
+                "aurora-muted text-sm"
             )
 
             reference_player = ui.audio("").classes("w-full")
@@ -120,9 +120,7 @@ def voice_page():
         generate_btn = ui.button(
             "Generate Voice",
             icon="graphic_eq",
-        ).classes(
-            "w-52"
-        )
+        ).props("unelevated no-caps").classes("aurora-primary")
 
         ui.separator()
 
@@ -146,37 +144,37 @@ def voice_page():
 
         def clear_generated():
 
-            generated_player.props('src=""')
-            generated_player.update()
+            generated_player.set_source("")
 
             download_link.visible = False
             download_link.update()
 
-        def load_reference_voice():
+        async def load_reference_voice():
 
             try:
 
-                response = get_reference_voice()
+                response = await run.io_bound(get_reference_voice, get_token())
 
                 if response.status_code != 200:
                     return
 
                 data = response.json()
 
-                reference_player.props(
-                    f'src="{BASE_URL}{data["audio_path"]}"'
-                )
-
-                reference_player.update()
+                reference_player.set_source(BASE_URL + data["audio_path"])
 
             except Exception as e:
                 print("Failed to load reference voice:", e)
 
-        def load_history():
+        async def load_history():
 
             history_column.clear()
 
-            response = get_voice_history()
+            try:
+                response = await run.io_bound(get_voice_history, get_token())
+            except RequestException:
+                with history_column:
+                    ui.label("Could not load voice history.").classes("aurora-muted")
+                return
 
             if response.status_code != 200:
                 return
@@ -190,7 +188,7 @@ def voice_page():
                     ui.label(
                         "No generated voices available."
                     ).classes(
-                        "text-gray-500"
+                        "aurora-muted"
                     )
 
                     return
@@ -212,7 +210,7 @@ def voice_page():
                             ui.label(
                                 f"Prompt: {voice['prompt']}"
                             ).classes(
-                                "text-gray-500"
+                                "aurora-muted"
                             )
 
                         ui.audio(audio_url).classes("w-full")
@@ -223,87 +221,43 @@ def voice_page():
                         )
 
         async def handle_generate():
-
-            generate_btn.disable()
-
-            ui.notify(
-                "Generating voice...",
-                color="primary",
-            )
-
-            clear_generated()
-
-            if custom_text.value.strip():
-
-                response = generate_voice(
-                    custom_text=custom_text.value.strip()
-                )
-
-            else:
-
-                generated_text_id = get_generated_text_id()
-
-                if generated_text_id is None:
-
-                    ui.notify(
-                        "Generate text first or enter custom text.",
-                        color="warning",
-                    )
-
-                    generate_btn.enable()
-                    return
-
-                response = generate_voice(
-                    generated_text_id=generated_text_id
-                )
-
-            generate_btn.enable()
-
-            if response.status_code != 200:
-
-                try:
-
-                    ui.notify(
-                        response.json()["detail"],
-                        color="negative",
-                    )
-
-                except Exception:
-
-                    ui.notify(
-                        response.text,
-                        color="negative",
-                    )
-
+            token = get_token()
+            if not token:
+                ui.notify("Sign in to generate voice.", color="warning")
+                return
+            text = (custom_text.value or "").strip()
+            generated_text_id = get_generated_text_id() if not text else None
+            if not text and generated_text_id is None:
+                ui.notify("Generate text first or enter custom text.", color="warning")
                 return
 
-            data = response.json()
+            generate_btn.disable()
+            ui.notify("Generating voice...", color="primary")
+            clear_generated()
+            try:
+                response = await run.io_bound(
+                    generate_voice, generated_text_id, text, token=token,
+                )
+                if not response.ok:
+                    try:
+                        message = response.json()["detail"]
+                    except (ValueError, KeyError):
+                        message = f"Voice generation failed (HTTP {response.status_code})."
+                    ui.notify(message, color="negative")
+                    return
 
-            audio_url = BASE_URL + data["audio_path"]
-
-            generated_player.props(
-                f'src="{audio_url}"'
-            )
-
-            generated_player.update()
-
-            download_link.set_target(audio_url)
-
-            download_link.visible = True
-            download_link.update()
-
-            load_history()
-
-            ui.notify(
-                "Voice generated successfully!",
-                color="positive",
-            )
-
-        # ======================================================
-        # Initialize
-        # ======================================================
+                audio_url = BASE_URL + response.json()["audio_path"]
+                generated_player.set_source(audio_url)
+                download_link.set_target(audio_url)
+                download_link.visible = True
+                await load_history()
+                ui.notify("Voice generated successfully.", color="positive")
+            except RequestException:
+                ui.notify("Voice generation timed out or could not reach the API.", color="negative")
+            finally:
+                generate_btn.enable()
 
         generate_btn.on_click(handle_generate)
-
-        load_reference_voice()
-        load_history()
+        if get_token():
+            await load_reference_voice()
+            await load_history()

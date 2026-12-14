@@ -2,6 +2,7 @@ import os
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai.types import HttpOptions
 from backend.services.profile_loader import load_profile
 from backend.services.prompt_builder import build_prompt
 from backend.repositories.generated_text_repository import (
@@ -11,8 +12,13 @@ from backend.repositories.generated_text_repository import (
 load_dotenv()
 
 client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
+    api_key=os.getenv("GEMINI_API_KEY"),
+    http_options=HttpOptions(timeout=60000),
 )
+
+
+class EmptyGenerationError(RuntimeError):
+    pass
 
 
 def generate_text(
@@ -32,16 +38,14 @@ def generate_text(
         examples=examples
     )
 
-    print("\n========== GEMINI ==========")
-    print(full_prompt[:1000])
-    print("============================\n")
-
     response = client.models.generate_content(
         model="gemini-2.5-flash",
         contents=full_prompt
     )
 
-    generated_content = response.text.strip()
+    generated_content = (response.text or "").strip()
+    if not generated_content:
+        raise EmptyGenerationError("Gemini returned no text. Try rephrasing your prompt.")
 
     generated = GeneratedTextRepository.create(
         db=db,

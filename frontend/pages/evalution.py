@@ -1,45 +1,45 @@
-from nicegui import ui
+from nicegui import run, ui
+from requests.exceptions import RequestException
 
-from frontend.components.sidebar import sidebar
 from frontend.components.navbar import navbar
 
 from frontend.services.evaluation_service import evaluate_text
 from frontend.utils.generation import get_generated_text_id
+from frontend.utils.session import get_token
 
 
 @ui.page("/evaluation")
 def evaluation_page():
 
-    sidebar()
     navbar("Evaluation")
 
-    with ui.column().classes("p-8 w-full gap-6"):
+    with ui.column().classes("aurora-content gap-6"):
 
         ui.label(
             "Mirror AI Evaluation"
         ).classes(
-            "text-3xl font-bold"
+            "aurora-title"
         )
 
         ui.label(
             "Evaluate how closely the generated text matches your writing style."
         ).classes(
-            "text-gray-500"
+            "aurora-muted"
         )
 
         score_label = ui.label("").classes(
-            "text-5xl font-bold text-blue"
+            "aurora-score aurora-accent text-5xl font-bold"
         )
 
-        metrics = ui.column().classes("gap-2")
+        metrics = ui.column().classes("aurora-result w-full gap-2")
 
-        strengths = ui.column().classes("gap-1")
+        strengths = ui.column().classes("aurora-result w-full gap-1")
 
-        weaknesses = ui.column().classes("gap-1")
+        weaknesses = ui.column().classes("aurora-result w-full gap-1")
 
-        suggestions = ui.column().classes("gap-1")
+        suggestions = ui.column().classes("aurora-result w-full gap-1")
 
-        def run_evaluation():
+        async def run_evaluation():
 
             generated_text_id = get_generated_text_id()
 
@@ -52,14 +52,23 @@ def evaluation_page():
 
                 return
 
-            response = evaluate_text(
-                generated_text_id
-            )
+            evaluate_button.disable()
+            try:
+                response = await run.io_bound(evaluate_text, generated_text_id, get_token())
+            except RequestException:
+                ui.notify("The evaluation request timed out or could not reach the API.", color="negative")
+                return
+            finally:
+                evaluate_button.enable()
 
             if not response.ok:
+                try:
+                    message = response.json()["detail"]
+                except (ValueError, KeyError):
+                    message = "Evaluation failed."
 
                 ui.notify(
-                    "Evaluation failed.",
+                    message,
                     color="negative"
                 )
 
@@ -128,8 +137,8 @@ def evaluation_page():
                 color="positive"
             )
 
-        ui.button(
+        evaluate_button = ui.button(
             "Evaluate",
             icon="analytics",
             on_click=run_evaluation
-        )
+        ).props("unelevated no-caps").classes("aurora-primary")

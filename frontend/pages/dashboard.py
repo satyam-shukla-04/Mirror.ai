@@ -1,137 +1,70 @@
-from nicegui import ui
+from nicegui import run, ui
+from requests.exceptions import RequestException
 
-from frontend.components.sidebar import sidebar
 from frontend.components.navbar import navbar
+from frontend.services.api import get_api
+from frontend.utils.session import get_token
 
 
-@ui.page("/dashboard")
-def dashboard():
+@ui.page('/dashboard')
+async def dashboard():
+    navbar('Dashboard')
+    token = get_token()
+    stats = None
+    if token:
+        try:
+            response = await run.io_bound(get_api, '/dashboard/stats', token)
+            if response.ok:
+                stats = response.json()
+            elif response.status_code == 401:
+                token = None
+        except RequestException:
+            pass
 
-    sidebar()
-    navbar("Dashboard")
+    with ui.column().classes('aurora-content gap-6'):
+        with ui.card().classes('aurora-dashboard-hero w-full gap-4 p-5 sm:p-8'):
+            ui.label('Welcome to Mirror Persona AI').classes('aurora-title')
+            ui.label(
+                'Manage your AI persona, generate content and voice, and monitor your progress.'
+            ).classes('aurora-muted text-base')
 
-    with ui.column().classes("p-8 w-full gap-6"):
+            with ui.row().classes('gap-3 pt-2'):
+                ui.button(
+                    'Upload Document', icon='upload_file',
+                    on_click=lambda: ui.navigate.to('/upload'),
+                ).props('unelevated no-caps').classes('aurora-primary')
+                ui.button(
+                    'Generate Text', icon='auto_awesome',
+                    on_click=lambda: ui.navigate.to('/generate'),
+                ).props('unelevated no-caps').classes('aurora-secondary')
+                ui.button(
+                    'Generate Voice', icon='graphic_eq',
+                    on_click=lambda: ui.navigate.to('/voice'),
+                ).props('unelevated no-caps').classes('aurora-secondary')
 
-        # =====================================================
-        # Header
-        # =====================================================
+        if stats is None:
+            ui.label(
+                'Sign in to see your activity.' if not token else 'Dashboard data is temporarily unavailable.'
+            ).classes('aurora-muted')
+            return
 
-        ui.label(
-            "Welcome to Mirror Persona AI"
-        ).classes(
-            "text-4xl font-bold"
-        )
+        with ui.element('div').classes('aurora-stat-grid w-full gap-4'):
+            for icon, title, value in (
+                ('description', 'Documents', stats['documents']),
+                ('edit_note', 'Generated Texts', stats['generated_texts']),
+                ('graphic_eq', 'Generated Voices', stats['generated_voices']),
+            ):
+                with ui.card().classes('gap-2 p-5'):
+                    ui.icon(icon).classes('aurora-mark text-xl').props('aria-hidden=true')
+                    ui.label(str(value)).classes('text-3xl font-bold')
+                    ui.label(title).classes('aurora-muted')
 
-        ui.label(
-            "Manage your AI persona, generate content and voice, and monitor your progress."
-        ).classes(
-            "text-gray-500"
-        )
-
-        ui.separator()
-
-        # =====================================================
-        # Statistics
-        # =====================================================
-
-        with ui.row().classes("w-full gap-6"):
-
-            stats = [
-                ("📄", "Documents", "1"),
-                ("📝", "Generated Texts", "0"),
-                ("🎤", "Generated Voices", "0"),
-                ("🤖", "Persona Status", "Ready"),
-            ]
-
-            for icon, title, value in stats:
-
-                with ui.card().classes(
-                    "w-64 h-36 justify-center items-center shadow-md"
-                ):
-
-                    ui.label(icon).classes(
-                        "text-4xl"
-                    )
-
-                    ui.label(title).classes(
-                        "text-gray-500"
-                    )
-
-                    ui.label(value).classes(
-                        "text-3xl font-bold"
-                    )
-
-        # =====================================================
-        # Quick Actions
-        # =====================================================
-
-        ui.label(
-            "Quick Actions"
-        ).classes(
-            "text-2xl font-bold"
-        )
-
-        with ui.row().classes("gap-4"):
-
-            ui.button(
-                "📄 Upload Document",
-                on_click=lambda: ui.navigate.to("/upload")
-            ).classes("w-56")
-
-            ui.button(
-                "✍ Generate Text",
-                on_click=lambda: ui.navigate.to("/generate")
-            ).classes("w-56")
-
-            ui.button(
-                "🎤 Generate Voice",
-                on_click=lambda: ui.navigate.to("/voice")
-            ).classes("w-56")
-
-        ui.separator()
-
-        # =====================================================
-        # Persona Status
-        # =====================================================
-
-        ui.label(
-            "Persona Status"
-        ).classes(
-            "text-2xl font-bold"
-        )
-
-        with ui.card().classes("w-full p-5"):
-
-            ui.label("✅ Writing Profile Uploaded")
-            ui.label("✅ Voice Profile Uploaded")
-            ui.label("✅ AI Ready")
-
-        ui.separator()
-
-        # =====================================================
-        # Recent Activity
-        # =====================================================
-
-        ui.label(
-            "Recent Activity"
-        ).classes(
-            "text-2xl font-bold"
-        )
-
-        with ui.card().classes("w-full p-5"):
-
-            ui.label("📄 No recent document uploads.")
-            ui.label("📝 No generated text.")
-            ui.label("🎤 No generated voices.")
-
-        ui.separator()
-
-        # =====================================================
-        # Footer
-        # =====================================================
-
-        ui.label(
-            "Mirror Persona AI • Version 1.0"
-        ).classes(
-            "text-gray-400 text-sm"
-        )
+        with ui.card().classes('gap-3 p-5'):
+            ui.label('Persona Status').classes('text-xl font-semibold')
+            for name, ready in (
+                ('Writing profile', stats['writing_profile']),
+                ('Voice profile', stats['voice_profile']),
+            ):
+                with ui.row().classes('items-center gap-2'):
+                    ui.icon('check_circle' if ready else 'pending', color='positive' if ready else 'grey')
+                    ui.label(f"{name} is ready" if ready else f"{name} needs a sample")

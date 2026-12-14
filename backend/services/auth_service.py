@@ -9,19 +9,11 @@ def login_user(db, email, password):
 
     user = UserRepository.get_by_email(db, email)
 
-    print("========== LOGIN DEBUG ==========")
-    print("Email:", email)
-    print("User Found:", user)
-
-    if user:
-        print("Stored Hash:", user.password_hash)
-
     if not user:
         raise ValueError("Invalid email or password.")
 
     is_valid = verify_password(password, user.password_hash)
 
-    print("Password Match:", is_valid)
 
     if not is_valid:
         raise ValueError("Invalid email or password.")

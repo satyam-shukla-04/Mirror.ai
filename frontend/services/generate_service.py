@@ -5,19 +5,15 @@ from frontend.services.api import (
     get_headers
 )
 
-from frontend.utils.session import get_token
-
-
-def generate_text(prompt: str):
-
-    token = get_token()
+def generate_text(prompt: str, token: str | None):
 
     response = requests.post(
         f"{BASE_URL}/generate/text",
         headers=get_headers(token),
         json={
             "prompt": prompt
-        }
+        },
+        timeout=75,
     )
 
     return response

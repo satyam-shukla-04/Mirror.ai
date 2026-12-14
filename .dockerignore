@@ -1,4 +1,7 @@
 .env
+.env.*
+.nicegui
+.aws
 .git
 .gitignore
 .venv
@@ -9,6 +12,7 @@ __pycache__
 data
 uploads
 temp_upload
+frontend/temp_upload
 models
 tests
 backend/test_*.py

@@ -1,42 +1,12 @@
 import requests
 
-from frontend.services.api import (
-    BASE_URL,
-    get_headers,
-)
-
-from frontend.utils.session import get_token
+from frontend.services.api import BASE_URL, get_headers
 
 
-def upload_document(file_path: str):
-
-    token = get_token()
-
-    with open(file_path, "rb") as file:
-
-        response = requests.post(
-            f"{BASE_URL}/upload/document",
-            headers=get_headers(token),
-            files={
-                "file": file
-            }
-        )
-
-    return response
-
-
-def upload_voice(file_path: str):
-
-    token = get_token()
-
-    with open(file_path, "rb") as file:
-
-        response = requests.post(
-            f"{BASE_URL}/upload/voice",
-            headers=get_headers(token),
-            files={
-                "file": file
-            }
-        )
-
-    return response
+def upload_file(kind: str, filename: str, content: bytes, token: str | None):
+    return requests.post(
+        f"{BASE_URL}/upload/{kind}",
+        headers=get_headers(token),
+        files={"file": (filename, content)},
+        timeout=75,
+    )

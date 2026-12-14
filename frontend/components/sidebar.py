@@ -1,40 +1,31 @@
-from nicegui import ui
+from nicegui import context, ui
+
+
+NAV_ITEMS = (
+    ('Dashboard', '/dashboard', 'dashboard'),
+    ('Upload', '/upload', 'upload'),
+    ('Analytics', '/analysis', 'analytics'),
+    ('Generate', '/generate', 'edit'),
+    ('Voice', '/voice', 'mic'),
+    ('Evaluation', '/evaluation', 'grading'),
+)
 
 
 def sidebar():
+    active_path = context.client.page.path
+    drawer = ui.left_drawer().props('width=232').classes('aurora-drawer')
+    with drawer:
+        with ui.element('nav').props('aria-label="Workspace"').classes('flex flex-col gap-2 p-4'):
+            with ui.row().classes('aurora-brand mb-3 px-2 py-1'):
+                ui.label('◐').classes('aurora-mark text-xl').props('aria-hidden=true')
+                ui.label('Mirror AI').classes('text-xl font-bold')
 
-    with ui.left_drawer(top_corner=True, bottom_corner=True).style(
-        'background:#111827'
-    ):
+            for title, path, icon in NAV_ITEMS:
+                link = ui.link(target=path).classes('aurora-nav-link')
+                if path == active_path:
+                    link.props('aria-current=page')
+                with link:
+                    ui.icon(icon).classes('text-xl').props('aria-hidden=true')
+                    ui.label(title)
 
-        ui.label('Mirror AI').classes(
-            'text-2xl font-bold text-white p-4'
-        )
-
-        ui.separator()
-        with ui.link(target='/dashboard'):
-            ui.button("Dashboard", icon="dashboard")
-        #ui.button("Dashboard", icon="dashboard")
-
-        
-        with ui.link(target='/upload'):
-            ui.button("Upload", icon="upload")
-        
-        with ui.link(target='/analysis'):
-            ui.button("Analytics", icon="analytics")
-        with ui.link(target='/generate'):
-            ui.button("Generate", icon="edit")
-        with ui.link(target='/voice'):
-            ui.button("Voice", icon="mic")   
-        with ui.link(target='/evaluation'):
-            ui.button("Evaluation", icon="grading")
-        
-        """ui.button(
-    'Dashboard',
-    on_click=lambda: ui.navigate.to('/dashboard')
-).props('flat').classes('w-full justify-start text-white')
-"""
-        #ui.link('Upload', '/upload').classes('text-white p-2')
-        #ui.link('Generate Text', '/generate').classes('text-white p-2')
-        #ui.link('Voice Generation', '/voice').classes('text-white p-2')
-        #ui.link('Evaluation', '/evaluation').classes('text-white p-2')
+    return drawer

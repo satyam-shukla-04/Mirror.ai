@@ -16,6 +16,8 @@ services:
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "60"
+      - key: MIRROR_VOICE_ENABLED
+        value: "0"
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY
@@ -27,11 +29,15 @@ services:
     plan: free
     dockerCommand: python -m frontend.main
     envVars:
+      - key: MIRROR_VOICE_ENABLED
+        value: "0"
+      - key: NICEGUI_STORAGE_SECRET
+        generateValue: true
       - key: API_BASE_URL
         fromService:
           name: mirror-api
           type: web
-          property: hostport
+          envVarKey: RENDER_EXTERNAL_URL
 
 databases:
   - name: mirror-db

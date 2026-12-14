@@ -1,11 +1,12 @@
-from nicegui import ui
+from nicegui import run, ui
+from requests.exceptions import RequestException
 
-from frontend.components.sidebar import sidebar
 from frontend.components.navbar import navbar
 
 from frontend.services.generate_service import generate_text
 from frontend.services.voice_service import generate_voice
 from frontend.services.api import BASE_URL
+from frontend.utils.session import get_token
 
 from frontend.utils.generation import (
     save_generated_text_id,
@@ -16,21 +17,20 @@ from frontend.utils.generation import (
 @ui.page("/generate")
 def generate_page():
 
-    sidebar()
     navbar("Mirror AI Studio")
 
-    with ui.column().classes("p-8 w-full gap-5"):
+    with ui.column().classes("aurora-content gap-5"):
 
         ui.label(
             "Mirror AI Studio"
         ).classes(
-            "text-3xl font-bold"
+            "aurora-title"
         )
 
         ui.label(
             "Generate personalized content in your own writing style and instantly convert it into your cloned voice."
         ).classes(
-            "text-gray-500"
+            "aurora-muted"
         )
 
         prompt_input = ui.textarea(
@@ -62,9 +62,10 @@ def generate_page():
         # Generate Text
         # --------------------------
 
-        def handle_generate():
+        async def handle_generate():
 
-            if not prompt_input.value:
+            prompt = (prompt_input.value or "").strip()
+            if not prompt:
 
                 ui.notify(
                     "Please enter a prompt.",
@@ -80,14 +81,11 @@ def generate_page():
 
             try:
 
-                response = generate_text(
-                    prompt_input.value
-                )
+                response = await run.io_bound(generate_text, prompt, get_token())
 
                 if response.status_code == 200:
 
                     data = response.json()
-                    print(data)
 
                     save_generated_text_id(
                         data["generated_text_id"]
@@ -104,10 +102,13 @@ def generate_page():
 
                 else:
 
-                    try:
-                        message = response.json()["detail"]
-                    except Exception:
-                        message = response.text
+                    if response.status_code == 401:
+                        message = "Sign in again to generate text."
+                    else:
+                        try:
+                            message = response.json()["detail"]
+                        except (ValueError, KeyError):
+                            message = f"Text generation failed (HTTP {response.status_code})."
 
                     output_box.set_value("")
 
@@ -116,12 +117,12 @@ def generate_page():
                         color="negative"
                     )
 
-            except Exception as e:
+            except RequestException:
 
                 output_box.set_value("")
 
                 ui.notify(
-                    str(e),
+                    "The backend did not respond. Try again shortly.",
                     color="negative"
                 )
 
@@ -133,10 +134,9 @@ def generate_page():
         # Generate Voice
         # --------------------------
 
-        def handle_generate_voice():
+        async def handle_generate_voice():
 
             generated_text_id = get_generated_text_id()
-            print("Generated Text ID:", generated_text_id)
 
             if generated_text_id is None:
 
@@ -150,8 +150,8 @@ def generate_page():
 
             try:
 
-                response = generate_voice(
-                    generated_text_id
+                response = await run.io_bound(
+                    generate_voice, generated_text_id, token=get_token()
                 )
 
                 if response.status_code == 200:
@@ -208,13 +208,13 @@ def generate_page():
                 "Generate",
                 icon="auto_awesome",
                 on_click=handle_generate
-            )
+            ).props("unelevated no-caps").classes("aurora-primary")
 
             voice_button = ui.button(
                 "Generate Voice",
                 icon="graphic_eq",
                 on_click=handle_generate_voice
-            )
+            ).props("unelevated no-caps").classes("aurora-secondary")
 
             ui.button(
                 "Copy",
@@ -222,7 +222,7 @@ def generate_page():
                 on_click=lambda: ui.run_javascript(
                     f'navigator.clipboard.writeText({repr(output_box.value)})'
                 )
-            )
+            ).props("unelevated no-caps").classes("aurora-secondary")
 
             ui.button(
                 "Clear",
@@ -233,5 +233,4 @@ def generate_page():
                     audio_player.set_source(""),
                     setattr(download_link, "visible", False)
                 )
-            )
-            
+            ).props("unelevated no-caps").classes("aurora-secondary")

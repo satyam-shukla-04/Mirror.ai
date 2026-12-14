@@ -5,15 +5,13 @@ from frontend.services.api import (
     get_headers,
 )
 
-from frontend.utils.session import get_token
-
-
 def generate_voice(
     generated_text_id=None,
     custom_text=None,
+    *,
+    token: str | None,
 ):
 
-    token = get_token()
 
     payload = {}
 
@@ -27,29 +25,24 @@ def generate_voice(
         f"{BASE_URL}/voice/generate",
         headers=get_headers(token),
         json=payload,
+        timeout=300,
     )
 
-    print(response.status_code)
-    print(response.text)
 
     return response
 
 
-def get_voice_history():
-
-    token = get_token()
-
+def get_voice_history(token: str | None):
     return requests.get(
         f"{BASE_URL}/voice/history",
         headers=get_headers(token),
+        timeout=15,
     )
 
 
-def get_reference_voice():
-
-    token = get_token()
-
+def get_reference_voice(token: str | None):
     return requests.get(
         f"{BASE_URL}/upload/voice/latest",
         headers=get_headers(token),
+        timeout=15,
     )

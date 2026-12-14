@@ -1,13 +1,16 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException
+from google.genai.errors import APIError
+from httpx import RequestError
 from sqlalchemy.orm import Session
 
 from backend.database.session import get_db
 from backend.database.models.user import User
 from backend.api.dependecies.auth import get_current_user
 
-from backend.services.evaluation_service import evaluate_text
+from backend.repositories.profile_repositories import WritingReferenceMissingError
+from backend.services.evaluation_service import EvaluationOutputError, evaluate_text
 from backend.repositories.evaluation_repository import EvaluationRepository
 
 from backend.api.schemas.evaluation import (
@@ -37,11 +40,21 @@ def evaluate(
     current_user: User = Depends(get_current_user)
 ):
 
-    result = evaluate_text(
-        db=db,
-        user_id=current_user.id,
-        generated_text_id=request.generated_text_id
-    )
+    try:
+        result = evaluate_text(
+            db=db,
+            user_id=current_user.id,
+            generated_text_id=request.generated_text_id,
+        )
+    except WritingReferenceMissingError as exc:
+        raise HTTPException(status_code=409, detail="Upload a writing sample before evaluating text.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (APIError, RequestError, EvaluationOutputError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini could not complete the evaluation. Try again shortly.",
+        ) from exc
 
     return EvaluationResponse(
         success=True,
